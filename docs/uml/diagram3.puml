@@ -1,0 +1,59 @@
+@startuml d3
+skinparam shadowing false
+
+title Диаграмма состояний: жизненный цикл маршрута (ExcursionRoute)
+
+state "state machine ExcursionRoute" as SM {
+  [*] --> Draft : createRoute()
+
+  state "Черновик (Draft)" as Draft
+  Draft : entry / инициализация списка точек
+
+  state "Формирование точек (SelectingPoints)" as SelectingPoints
+  SelectingPoints : entry / обновление счётчика объектов
+  SelectingPoints : do / проверка лимита (max 15 точек)
+
+  state "Расчёт и оптимизация (Optimizing)" as Optimizing
+  Optimizing : entry / вызов RouteOptimizationService
+  Optimizing : do / расчёт графа обхода и таймслотов
+
+  state "Ошибка расчёта (CalculationError)" as CalculationError
+  CalculationError : entry / логирование сбоя и предупреждение
+
+  state "Построен и валиден (Built)" as Built
+  Built : entry / отрисовка полилинии на карте Leaflet
+
+  state "Сохранён в профиле (Saved)" as Saved
+  Saved : entry / запись в таблицу SavedRoutes (PostgreSQL)
+
+  state "Активная экскурсия (InProgress)" as InProgress
+  InProgress : do / отслеживание пройденных точек маршрута
+
+  state "Завершён (Completed)" as Completed
+  Completed : entry / фиксация завершения
+
+  Draft --> SelectingPoints : addWaypoint() [points.Count >= 1]
+  SelectingPoints --> SelectingPoints : addWaypoint() / removeWaypoint()\n[points.Count <= 15]
+  SelectingPoints --> Optimizing : optimizeRoute() [points.Count >= 2]
+
+  Optimizing --> CalculationError : apiFailure [без резерва]
+  CalculationError --> Optimizing : retryCalculation()
+  CalculationError --> SelectingPoints : editWaypoints()
+
+  Optimizing --> Built : calculationSuccess
+  Built --> SelectingPoints : modifyPoints()
+  Built --> Saved : saveRoute() [isAuthenticated == true]
+  Saved --> SelectingPoints : cloneAndEdit()
+
+  Built --> InProgress : startTour()
+  Saved --> InProgress : startTour()
+  InProgress --> Completed : finishTour() [все точки пройдены]
+  Completed --> [*]
+}
+
+note bottom of SM
+  Ограничения предметной области:
+  • Максимум 15 точек в маршруте (REQ-PERF-001, время отклика <= 2 с)
+  • Сохранение доступно только авторизованному пользователю (JWT)
+end note
+@enduml

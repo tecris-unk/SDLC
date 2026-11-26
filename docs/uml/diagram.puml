@@ -1,0 +1,51 @@
+@startuml diagram
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam actorStyle stickman
+
+title Диаграмма прецедентов веб-приложения «TourGuide»
+
+actor "Гость\n(неавторизованный)" as Guest
+actor "Авторизованный\nпользователь\n(Турист / Гид)" as User
+actor "Администратор\n(Контент-менеджер)" as Admin
+
+actor "Картографический сервис\n(OpenStreetMap API)" as OSM <<System>>
+actor "Сервис ИИ-рекомендаций\n(LLM API)" as LLM <<System>>
+
+User --|> Guest
+
+rectangle "Веб-приложение «TourGuide» (C# / ASP.NET Core)" {
+  usecase "UC-01\nПросмотр каталога\nи карточки места" as UC01
+  usecase "UC-02\nПоиск и фильтрация\nдостопримечательностей" as UC02
+  usecase "UC-03\nПостроение и оптимизация\nэкскурсионного маршрута" as UC03
+  usecase "UC-04\nОтображение объектов\nи маршрута на карте" as UC04
+  usecase "UC-05\nСохранение избранного\nи маршрутов в профиле" as UC05
+  usecase "UC-06\nПодбор маршрута\nчерез ИИ-агента" as UC06
+  usecase "UC-07\nАутентификация (JWT)\nи управление контентом" as UC07
+}
+
+Guest --> UC01
+Guest --> UC07
+User --> UC03
+User --> UC05
+Admin --> UC07
+
+UC01 ..> UC04 : <<include>>
+UC03 ..> UC04 : <<include>>
+UC05 ..> UC07 : <<include>>
+
+UC02 ..> UC01 : <<extend>>
+UC06 ..> UC03 : <<extend>>
+
+UC04 --> OSM
+UC03 --> OSM
+UC06 --> LLM
+
+note bottom of UC06
+  Условия расширения («extend»):
+  • UC-02: пользователь задал фильтры
+  • UC-06: выбран режим ИИ-подбора
+    по текстовому промпту (REQ-FUNC-007)
+end note
+@enduml

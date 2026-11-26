@@ -1,0 +1,55 @@
+@startuml D4
+!pragma teoz true
+skinparam shadowing false
+skinparam ParticipantPadding 35
+hide footbox
+autonumber
+mainframe sd optimize_route (UC-03)
+
+title Диаграмма последовательности: построение и оптимизация маршрута (UC-03)
+
+actor "Пользователь" as User
+participant ":UI" as UI <<React>>
+participant ":API" as API <<ASP.NET Core>>
+database "PostgreSQL" as DB
+participant ":OSM API" as OSM <<External>>
+
+User -> UI : Выбрать точки и нажать «Построить»
+activate UI
+
+UI -> API : POST /api/routes/optimize (JWT)
+activate API
+
+API -> DB : Запросить координаты мест
+activate DB
+DB --> API : Список мест (координаты, время)
+deactivate DB
+
+API -> OSM : GET /route/v1/foot/{coords}
+activate OSM
+
+alt OSM API недоступен (таймаут > 1500 мс)
+  OSM --> API : Ошибка / таймаут
+  API -> API : Резервный расчёт (гаверсинусы)
+  API --> UI : 200 OK (автономный маршрут)
+  UI --> User : Показать маршрут и предупреждение
+else OSM API доступен
+  OSM --> API : GeoJSON + матрица времени
+  API -> API : Оптимизировать порядок точек
+  API --> UI : 200 OK + маршрут и таймслоты
+  UI --> User : Отобразить маршрут на карте
+end
+
+note right of UI : {response <= 2000 ms}\n(REQ-PERF-001)
+
+deactivate OSM
+deactivate API
+deactivate UI
+
+||12||
+destroy User
+destroy UI
+destroy API
+destroy DB
+destroy OSM
+@enduml
